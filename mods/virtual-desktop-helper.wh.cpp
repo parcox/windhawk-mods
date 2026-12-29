@@ -1,8 +1,8 @@
 // ==WindhawkMod==
-// @id              virtual-desktop-helper
-// @name            Virtual Desktop Helper
+// @id              virtual-desktop-helper-fork
+// @name            Virtual Desktop Helper - Fork
 // @description     Switch virtual desktops, move windows between desktops, and pin windows with customizable hotkeys
-// @version         2.5.0
+// @version         2.5.0-fork
 // @author          u2x1
 // @github          https://github.com/u2x1
 // @include         windhawk.exe
@@ -22,7 +22,7 @@ Based on VD.ahk by FuPeiJiang.
 ## Features
 
 ### Virtual Desktop Management
-- **Quick Switch**: Jump directly to any desktop (1-9) with a single hotkey
+- **Quick Switch**: Jump directly to any desktop (1-10) with a single hotkey
 - **Move Windows**: Send the active window to any desktop instantly
 - **Previous Desktop**: Switch to the previous desktop by index (wraps around)
 - **Next Desktop**: Switch to the next desktop by index (wraps around)
@@ -33,8 +33,8 @@ Based on VD.ahk by FuPeiJiang.
 
 | Action | Default Hotkey |
 |--------|----------------|
-| Switch to desktop 1-9 | `Alt + 1-9` |
-| Move window to desktop 1-9 | `Alt + Shift + 1-9` |
+| Switch to desktop 1-10 | `Alt + 1-9, 0` (`0` = desktop 10) |
+| Move window to desktop 1-10 | `Alt + Shift + 1-9, 0` (`0` = desktop 10) |
 | Switch to previous desktop by index | `Alt + Z` (configurable modifier) |
 | Switch to next desktop by index | `Alt + X` (configurable modifier) |
 | Switch to last-used desktop | `Alt + Q` (configurable modifier) |
@@ -50,8 +50,8 @@ Settings are organized by feature. Each feature has an **Enable** toggle and its
 
 ### Hotkey Groups
 
-- **[Switch Desktop]** - Alt+1-9 to switch desktops
-- **[Move Window]** - Alt+Shift+1-9 to move windows between desktops
+- **[Switch Desktop]** - Alt+1-9, 0 to switch desktops (0 = desktop 10)
+- **[Move Window]** - Alt+Shift+1-9, 0 to move windows between desktops (0 = desktop 10)
 - **[Previous/Next/Last-used Desktop]** - Previous/next by index and last-used desktop toggle (Alt+Z, Alt+X, Alt+Q by default)
 - **[Pin Window]** - Pin/unpin windows to all desktops (Alt+P by default)
 ### Key Binding Format
@@ -110,27 +110,27 @@ Changes in v2.5.0 contributed by [Meteoni](https://github.com/meteoni).
 
 - EnableSwitchDesktop: true
   $name: '[Switch Desktop] Enable'
-  $description: Enable Alt+1-9 (or chosen modifier) to switch desktops
+  $description: Enable Alt+1-9, 0 (or chosen modifier) to switch desktops (0 = desktop 10)
 
 - SwitchDesktopModifier: alt
   $name: '[Switch Desktop] Modifier'
-  $description: 'Modifier keys for switching to desktop (combined with number keys 1-9). Combine with +: alt, ctrl, shift, win. Examples: alt, ctrl+shift, win+alt'
+  $description: 'Modifier keys for switching to desktop (combined with number keys 1-9, and 0 for desktop 10). Combine with +: alt, ctrl, shift, win. Examples: alt, ctrl+shift, win+alt'
 
 - EnableMoveWindow: true
   $name: '[Move Window] Enable'
-  $description: Enable Alt+Shift+1-9 (or chosen modifier) to move windows between desktops
+  $description: Enable Alt+Shift+1-9, 0 (or chosen modifier) to move windows between desktops (0 = desktop 10)
 
 - MoveWindowModifier: alt+shift
   $name: '[Move Window] Modifier'
-  $description: 'Modifier keys for moving active window to desktop (combined with number keys 1-9). Combine with +: alt, ctrl, shift, win. Examples: alt+shift, ctrl+alt, win+shift'
+  $description: 'Modifier keys for moving active window to desktop (combined with number keys 1-9, and 0 for desktop 10). Combine with +: alt, ctrl, shift, win. Examples: alt+shift, ctrl+alt, win+shift'
 
 - FollowMovedWindow: false
   $name: Follow Moved Window
   $description: Automatically switch to the target desktop after moving a window
 
-- MaxDesktops: 9
+- MaxDesktops: 10
   $name: Maximum Desktops
-  $description: Maximum number of desktops used by numbered hotkeys and previous/next cycling (1-9).
+  $description: Maximum number of desktops used by numbered hotkeys and previous/next cycling (1-10; desktop 10 uses 0).
 
 - EnablePrevNextDesktop: true
   $name: '[Previous/Next/Last-used Desktop] Enable'
@@ -318,7 +318,8 @@ static UINT g_moveModifiers = MOD_ALT | MOD_SHIFT;
 static UINT g_switchModifiers = MOD_ALT;
 static UINT g_utilityModifiers = MOD_ALT;
 static bool g_followMovedWindow = false;
-static int g_maxDesktops = 9;
+static constexpr int kMaxSupportedDesktops = 10;
+static int g_maxDesktops = kMaxSupportedDesktops;
 
 static GUID g_previousDesktopId = {};
 static bool g_hasPreviousDesktop = false;
@@ -326,19 +327,19 @@ static GUID g_currentDesktopId = {};
 static bool g_hasCurrentDesktop = false;
 
 // Hotkey ID ranges:
-// HK_MOVE_BASE (1-9): Move window to desktop 1-9
-// HK_SWITCH_BASE (10-18): Switch to desktop 1-9
-// HK_LAST (19): Toggle to last-used desktop
-// HK_PIN (20): Pin/unpin current window
-// HK_NEXT (21): Switch to next desktop (wrap around)
-// HK_PREV (22): Switch to previous desktop by index (wrap around)
+// HK_MOVE_BASE (1-10): Move window to desktop 1-10
+// HK_SWITCH_BASE (11-20): Switch to desktop 1-10
+// HK_LAST (21): Toggle to last-used desktop
+// HK_PIN (22): Pin/unpin current window
+// HK_NEXT (23): Switch to next desktop (wrap around)
+// HK_PREV (24): Switch to previous desktop by index (wrap around)
 enum HotkeyIds {
   HK_MOVE_BASE = 1,
-  HK_SWITCH_BASE = 10,
-  HK_LAST = 19,
-  HK_PIN = 20,
-  HK_NEXT = 21,
-  HK_PREV = 22
+  HK_SWITCH_BASE = 11,
+  HK_LAST = 21,
+  HK_PIN = 22,
+  HK_NEXT = 23,
+  HK_PREV = 24
 };
 
 static UINT g_prevDesktopKey = 'Z';
@@ -547,7 +548,9 @@ void LoadSettings() {
 
   g_followMovedWindow = Wh_GetIntSetting(L"FollowMovedWindow") != 0;
   g_maxDesktops = Wh_GetIntSetting(L"MaxDesktops");
-  if (g_maxDesktops < 1 || g_maxDesktops > 9) g_maxDesktops = 9;
+  if (g_maxDesktops < 1 || g_maxDesktops > kMaxSupportedDesktops) {
+    g_maxDesktops = kMaxSupportedDesktops;
+  }
 
   // Enable/disable toggles
   g_enableSwitchDesktop = Wh_GetIntSetting(L"EnableSwitchDesktop") != 0;
@@ -1201,20 +1204,27 @@ bool TogglePinWindow() {
 // Hotkey Thread
 //=============================================================================
 
+// Maps desktop number (1-10) to its virtual key ('1'-'9', and '0' for desktop 10).
+UINT DesktopNumberToVirtualKey(int desktopNum) {
+  return (desktopNum == 10) ? '0' : static_cast<UINT>('0' + desktopNum);
+}
+
 void RegisterHotkeys(HWND hwnd) {
   if (g_enableMoveWindow) {
     for (int i = 1; i <= g_maxDesktops; ++i) {
-      BOOL ok = RegisterHotKey(hwnd, HK_MOVE_BASE + i - 1, g_moveModifiers | MOD_NOREPEAT, '0' + i);
+      UINT vk = DesktopNumberToVirtualKey(i);
+      BOOL ok = RegisterHotKey(hwnd, HK_MOVE_BASE + i - 1, g_moveModifiers | MOD_NOREPEAT, vk);
       Wh_Log(L"RegisterHotKey MOVE_%d: modifiers=0x%X, vk=0x%X, result=%d, error=%lu",
-             i, g_moveModifiers, '0' + i, ok, ok ? 0 : GetLastError());
+             i, g_moveModifiers, vk, ok, ok ? 0 : GetLastError());
     }
   }
 
   if (g_enableSwitchDesktop) {
     for (int i = 1; i <= g_maxDesktops; ++i) {
-      BOOL ok = RegisterHotKey(hwnd, HK_SWITCH_BASE + i - 1, g_switchModifiers | MOD_NOREPEAT, '0' + i);
+      UINT vk = DesktopNumberToVirtualKey(i);
+      BOOL ok = RegisterHotKey(hwnd, HK_SWITCH_BASE + i - 1, g_switchModifiers | MOD_NOREPEAT, vk);
       Wh_Log(L"RegisterHotKey SWITCH_%d: modifiers=0x%X, vk=0x%X, result=%d, error=%lu",
-             i, g_switchModifiers, '0' + i, ok, ok ? 0 : GetLastError());
+             i, g_switchModifiers, vk, ok, ok ? 0 : GetLastError());
     }
   }
 
@@ -1256,7 +1266,7 @@ void RegisterHotkeys(HWND hwnd) {
 }
 
 void UnregisterHotkeys(HWND hwnd) {
-  for (int i = 0; i < 9; ++i) {
+  for (int i = 0; i < kMaxSupportedDesktops; ++i) {
     UnregisterHotKey(hwnd, HK_MOVE_BASE + i);
     UnregisterHotKey(hwnd, HK_SWITCH_BASE + i);
   }
@@ -1272,14 +1282,14 @@ void HandleHotkey(UINT hotkeyId) {
     return;
   }
 
-  if (hotkeyId >= HK_MOVE_BASE && hotkeyId < HK_MOVE_BASE + 9) {
+  if (hotkeyId >= HK_MOVE_BASE && hotkeyId < HK_MOVE_BASE + kMaxSupportedDesktops) {
     int desktopNum = hotkeyId - HK_MOVE_BASE + 1;
     HWND movedHwnd = GetForegroundWindow();
     bool moved = MoveActiveWindowToDesktopNum(desktopNum);
     if (moved && g_followMovedWindow) {
       GoToDesktopNum(desktopNum, movedHwnd);
     }
-  } else if (hotkeyId >= HK_SWITCH_BASE && hotkeyId < HK_SWITCH_BASE + 9) {
+  } else if (hotkeyId >= HK_SWITCH_BASE && hotkeyId < HK_SWITCH_BASE + kMaxSupportedDesktops) {
     GoToDesktopNum(hotkeyId - HK_SWITCH_BASE + 1);
   } else if (hotkeyId == HK_PREV) {
     SwitchToPreviousDesktop();
